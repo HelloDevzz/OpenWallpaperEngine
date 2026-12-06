@@ -83,14 +83,14 @@ Add `index.html` to the same folder. Return to the app and select **Refresh libr
 - `src/OpenWallpaperEngine.Core`: wallpaper manifest and library discovery logic; no UI dependencies.
 - `src/OpenWallpaperEngine.Platform.Windows`: Windows-specific services such as monitor enumeration and, later, desktop hosting.
 - `src/OpenWallpaperEngine.App`: WPF desktop UI and WebView2 wallpaper preview.
-- `src/OpenWallpaperEngine.WallpaperHost`: web renderer foundation (WebView2, per-package origin, resource limits). Not yet used by the App.
+- `src/OpenWallpaperEngine.WallpaperHost`: web renderer foundation (WebView2, per-package origin, resource limits, Content-Security-Policy and security hardening). Not yet used by the App.
 - `tests/OpenWallpaperEngine.Core.Tests`: unit tests for core validation logic.
 - `tests/OpenWallpaperEngine.WallpaperHost.Tests`: unit and WebView2 integration tests for the web renderer.
 - `docs/ARCHITECTURE.md`: architecture decisions and desktop-hosting notes.
 
 ## Important security note
 
-Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. Package loading rejects links and paths that leave the package folder, but this is a load-time check: a package folder changed after scanning is not re-checked, and hard links are not detected. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
+Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. Package loading rejects links and paths that leave the package folder, but this is a load-time check: a package folder changed after scanning is not re-checked, and hard links are not detected. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. The web renderer in `WallpaperHost`, which the app does not use yet, adds a Content-Security-Policy, blocks workers, downloads, permissions, screen capture, external URI schemes and script dialogs, and keeps the Chromium sandbox on; network egress is not fully prevented: blocked navigations can still open TCP connections and trigger DNS lookups, and WebRTC is not blocked. These and other residual risks are listed in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
 
 ## Contributing
 

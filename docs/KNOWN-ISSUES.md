@@ -97,3 +97,53 @@ In all five rounds:
 - Bodies up to 2 MiB and 206 chunks (up to 2 MiB each) are not in the byte budget. They are bounded only by the stream limits (64 per renderer, 256 in total), so in theory 256 × 2 MiB can be in flight.
 - A large waiting request can be overtaken by smaller ones that fit. The queue timeout bounds the wait.
 - These are M3.1 regression bounds. They do not guarantee safety from memory exhaustion under every load.
+
+## Web renderer: security residual risks
+
+The controls are listed in [ARCHITECTURE.md](ARCHITECTURE.md#web-renderer-security-policy). They are defense in depth, not a complete sandbox. These gaps remain (measured on WebView2 Runtime 158 unless marked otherwise):
+
+### A blocked navigation still opens a connection and resolves the host name
+
+**What was measured:** the integration tests used a loopback listener as the other origin. These actions each opened a TCP connection to it:
+
+- a top-level navigation
+- a frame navigation, including a frame inside a `srcdoc` frame
+- a form post
+- `<link rel=preconnect>`
+
+This happened even though CSP and the navigation handlers blocked every one of them. No connection carried any data: no request line, path or body. Chromium connects before the navigation is cancelled.
+
+With a host name instead of an IP address, the name was resolved through public DNS before the connection. This was tested once with a random label under a public wildcard DNS name.
+
+**Effect:**
+
+- A wallpaper can make the machine resolve any host name and connect to any address.
+- It can leak data by encoding it in the host name (DNS exfiltration), and reveal that it is running.
+- It cannot send a path, query or body this way.
+
+**Why it stays:** no WebView2 API turns this off. Browser arguments were ruled out for M3.2 (decision D2), so this is accepted as a residual risk.
+
+### WebRTC is not blocked
+
+CSP has no directive that stops WebRTC (STUN/TURN over UDP or TCP). No WebView2 API turns it off, and browser arguments were ruled out (D2). A wallpaper may be able to reach the network this way. This was not tested.
+
+### DNS prefetch was not tested
+
+`<link rel=dns-prefetch>` was not measured. Assume it can resolve names, like the preconnect above.
+
+### CSP is not an XSS defence
+
+`'unsafe-inline'` and `'unsafe-eval'` are allowed (decision D1), because wallpapers commonly use inline script. Script injected into a package page runs with the page's rights. The page's rights are limited by the other controls, not by CSP.
+
+### Workers are not supported
+
+Dedicated, shared and service workers are all blocked (decision D3). Wallpapers that need a worker do not work.
+
+### Other limits
+
+- `window.print()` has no WebView2 event to block it. Its effect was not tested.
+- The File System Access API and `<input type=file>` were not tested. They need a user gesture, and wallpapers get no input yet.
+- Storage (IndexedDB, localStorage, Cache) is separate per origin but not limited per package. A wallpaper can fill the disk up to the browser's quota.
+- The browser itself still contacts Microsoft services, for example for SmartScreen and updates. This traffic does not come from the wallpaper, and SmartScreen stays on.
+- WebView2 environment variables and policies that a local user sets can change browser behavior. Changes made by a local user are outside the threat model.
+- `LaunchingExternalUriScheme` is a second layer. The navigation handlers cancel external schemes first, so the Runtime did not raise it in normal use. A test that let the navigation through showed that the second layer cancels the launch.

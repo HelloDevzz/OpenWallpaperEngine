@@ -35,6 +35,11 @@ public sealed class WebRenderer : WallpaperRendererBase
     private TaskCompletionSource? _load;
     private ulong? _loadNavigationId;
     private int _uiThreadId;
+    private int _blockedDownloads;
+    private int _deniedPermissions;
+    private int _blockedScreenCaptures;
+    private int _blockedExternalLaunches;
+    private int _suppressedDialogs;
 
     /// <summary>Creates a renderer for <paramref name="context"/> inside <paramref name="surface"/>.</summary>
     /// <exception cref="ArgumentException">The wallpaper has no id or folder, or the entry is outside the folder.</exception>
@@ -60,6 +65,14 @@ public sealed class WebRenderer : WallpaperRendererBase
     internal CoreWebView2? CoreWebView => _core;
 
     internal WebResourceServer? Server => _server;
+
+    internal CoreWebView2Controller? Controller => _controller;
+
+    /// <summary>Counts of blocked page actions, as evidence for tests that the handlers ran.</summary>
+    internal (int Downloads, int Permissions, int ScreenCaptures, int ExternalLaunches, int Dialogs) Blocked =>
+        (Volatile.Read(ref _blockedDownloads), Volatile.Read(ref _deniedPermissions),
+            Volatile.Read(ref _blockedScreenCaptures), Volatile.Read(ref _blockedExternalLaunches),
+            Volatile.Read(ref _suppressedDialogs));
 
     /// <inheritdoc />
     protected override async Task OnInitializeAsync(CancellationToken cancellationToken)
@@ -87,6 +100,13 @@ public sealed class WebRenderer : WallpaperRendererBase
         settings.AreDefaultContextMenusEnabled = false;
         settings.IsStatusBarEnabled = false;
         settings.IsZoomControlEnabled = false;
+        settings.IsPinchZoomEnabled = false;
+        settings.IsSwipeNavigationEnabled = false;
+        settings.AreBrowserAcceleratorKeysEnabled = false; // Ctrl+P print, Ctrl+S save, F5, F12…
+        settings.AreDefaultScriptDialogsEnabled = false; // alert/confirm/prompt raise ScriptDialogOpening instead.
+        settings.IsBuiltInErrorPageEnabled = false;
+        settings.IsGeneralAutofillEnabled = false;
+        settings.IsPasswordAutosaveEnabled = false;
 
         core.NavigationStarting += OnNavigationStarting;
         core.FrameNavigationStarting += OnFrameNavigationStarting;
@@ -94,12 +114,16 @@ public sealed class WebRenderer : WallpaperRendererBase
         core.NewWindowRequested += OnNewWindowRequested;
         core.DownloadStarting += OnDownloadStarting;
         core.PermissionRequested += OnPermissionRequested;
+        core.ScreenCaptureStarting += OnScreenCaptureStarting;
+        core.LaunchingExternalUriScheme += OnLaunchingExternalUriScheme;
+        core.ScriptDialogOpening += OnScriptDialogOpening;
         core.ProcessFailed += OnProcessFailed;
 
         _server = new WebResourceServer(environment, _hostName, _packageFolder, _provider.Limits,
             _provider.GlobalBudget, _surface.UiContext);
         _server.Attach(core);
 
+        controller.AllowExternalDrop = false; // A dropped file would hand its contents to the page.
         controller.DefaultBackgroundColor = Color.Black;
         controller.BoundsMode = CoreWebView2BoundsMode.UseRawPixels;
         controller.ShouldDetectMonitorScaleChanges = false;
@@ -263,17 +287,36 @@ public sealed class WebRenderer : WallpaperRendererBase
 
     private static void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e) => e.Handled = true;
 
-    private static void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
     {
         e.Cancel = true;
         e.Handled = true;
+        Interlocked.Increment(ref _blockedDownloads);
     }
 
-    private static void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    private void OnPermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
     {
         e.State = CoreWebView2PermissionState.Deny;
         e.Handled = true;
+        Interlocked.Increment(ref _deniedPermissions);
     }
+
+    private void OnScreenCaptureStarting(object? sender, CoreWebView2ScreenCaptureStartingEventArgs e)
+    {
+        e.Cancel = true; // The page gets NotAllowedError and no capture UI is shown.
+        e.Handled = true;
+        Interlocked.Increment(ref _blockedScreenCaptures);
+    }
+
+    private void OnLaunchingExternalUriScheme(object? sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
+    {
+        e.Cancel = true;
+        Interlocked.Increment(ref _blockedExternalLaunches);
+    }
+
+    // No Accept(): alert returns, confirm returns false, prompt returns null, and nothing is shown.
+    private void OnScriptDialogOpening(object? sender, CoreWebView2ScriptDialogOpeningEventArgs e) =>
+        Interlocked.Increment(ref _suppressedDialogs);
 
     private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
     {
@@ -299,6 +342,9 @@ public sealed class WebRenderer : WallpaperRendererBase
         core.NewWindowRequested -= OnNewWindowRequested;
         core.DownloadStarting -= OnDownloadStarting;
         core.PermissionRequested -= OnPermissionRequested;
+        core.ScreenCaptureStarting -= OnScreenCaptureStarting;
+        core.LaunchingExternalUriScheme -= OnLaunchingExternalUriScheme;
+        core.ScriptDialogOpening -= OnScriptDialogOpening;
         core.ProcessFailed -= OnProcessFailed;
     }
 

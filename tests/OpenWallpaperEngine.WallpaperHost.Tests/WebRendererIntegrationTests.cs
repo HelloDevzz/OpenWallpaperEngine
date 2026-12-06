@@ -11,7 +11,7 @@ namespace OpenWallpaperEngine.WallpaperHost.Tests;
 
 /// <summary>WebRenderer against the real WebView2 Runtime. Each test gets its own user data folder and STA host.</summary>
 [Collection(WebView2Collection.Name)]
-public sealed class WebRendererIntegrationTests(ITestOutputHelper output)
+public sealed partial class WebRendererIntegrationTests(ITestOutputHelper output)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
     private const string BasicPage = "<!doctype html><title>ok</title><body>wallpaper</body>";
@@ -108,6 +108,8 @@ public sealed class WebRendererIntegrationTests(ITestOutputHelper output)
         await h.Renderer.LoadAsync().WaitAsync(Timeout);
 
         var result = await h.EvalAsync("""
+            const violations = [];
+            document.addEventListener('securitypolicyviolation', e => violations.push(e.effectiveDirective + ' ' + e.blockedURI));
             const img = new Promise(r => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('error'); i.src = 'https://example.com/x.png'; });
             await fetch('https://example.com/a', { mode: 'no-cors' }).catch(() => {});
             const popup = window.open('https://example.com/');
@@ -116,7 +118,7 @@ public sealed class WebRendererIntegrationTests(ITestOutputHelper output)
             const own = await fetch('secret-in-package.txt').then(r => r.status);
             const missing = await fetch('nope.txt').then(r => r.status);
             const traversal = await fetch('/%2e%2e/secret.txt').then(r => r.status);
-            return { img: await img, popupBlocked: popup === null, origin: location.origin, own, missing, traversal };
+            return { img: await img, popupBlocked: popup === null, origin: location.origin, own, missing, traversal, violations };
             """);
 
         output.WriteLine(result.ToString());
@@ -126,8 +128,11 @@ public sealed class WebRendererIntegrationTests(ITestOutputHelper output)
         Assert.Equal(200, result.GetProperty("own").GetInt32());
         Assert.Equal(404, result.GetProperty("missing").GetInt32());
         Assert.Equal(404, result.GetProperty("traversal").GetInt32());
-        // Evidence that the requests reached our handler (and got 403), not that every network path is closed.
-        Assert.True(h.Renderer.Server!.RefusedForeignRequests >= 2, $"refused {h.Renderer.Server.RefusedForeignRequests}");
+        // Since M3.2 the CSP stops these requests in the page, before they reach the handler's 403. Evidence that
+        // they were blocked, not that every network path is closed (see docs/KNOWN-ISSUES.md).
+        var violations = result.GetProperty("violations").EnumerateArray().Select(v => v.GetString()!).ToArray();
+        Assert.Contains("img-src https://example.com/x.png", violations);
+        Assert.Contains("connect-src https://example.com/a", violations);
         await h.DisposeAndVerifyAsync();
     }
 

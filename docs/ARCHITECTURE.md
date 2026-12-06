@@ -8,10 +8,11 @@
   - Entry paths: rooted, drive-relative, UNC/device forms and characters invalid in file names (including `:`, `*`, `?`) are rejected; containment uses `Path.GetRelativePath`, not a string prefix; each segment to the entry is checked for links.
   - Only symbolic links and junctions (entries with a `LinkTarget`) are rejected; other reparse points such as OneDrive placeholders are allowed.
 - **OpenWallpaperEngine.Platform.Windows** — Windows-only facilities; currently contains Win32 monitor enumeration and read-only window-handle checks (`Windowing/NativeWindow`) used by the web renderer.
-- **OpenWallpaperEngine.WallpaperHost** — the web renderer foundation (M3.1). It is **not yet wired into the App** (planned for M3.3), and the App preview still uses its own WebView2 control.
+- **OpenWallpaperEngine.WallpaperHost** — the web renderer foundation (M3.1) with security hardening (M3.2). It is **not yet wired into the App** (planned for M3.3), and the App preview still uses its own WebView2 control.
   - `WebRenderer` is a WebView2 renderer on `WallpaperRendererBase`.
   - Each package is served on its own origin (`https://w-<hash>.invalid/`) through `WebResourceRequested`, not virtual host mapping.
   - `WebResourceServer` re-validates every request with `WallpaperLibraryService.ResolveEntryPath` and refuses other origins with 403.
+  - Every response it creates, error responses included, carries the Content-Security-Policy and `Referrer-Policy` from `WebContentPolicy` (see [Web renderer security policy](#web-renderer-security-policy)).
   - Request and stream limits, the full-response byte budget, and size limits for whole files and Range chunks are in `WebResourceLimits`. Their measured limits are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
   - `ShutdownCoordinator` runs the application shutdown phases in order: stop new renderers, dispose renderers, wait for WebView2 creations and the browser process.
 - **OpenWallpaperEngine.WallpaperHost.Tests** — unit tests and WebView2 integration tests for the web renderer. The integration tests are skipped when no WebView2 Runtime is installed; stress tests run only with `OPENWALLPAPERENGINE_STRESS_TESTS=1`.
@@ -62,5 +63,23 @@ The current application uses a normal preview window. Desktop attachment behind 
 ## Security
 
 Wallpaper bundles are untrusted active content. Validate manifest fields and canonicalized paths. Do not expose WebView2 host objects by default. Restrict top-level navigation and new windows. These controls are defense-in-depth, not a complete sandbox; document residual risks.
+
+### Web renderer security policy
+
+These are the controls of `WebRenderer` (M3.2). The App preview does not use them yet. Each layer is covered by an integration test against the real WebView2 Runtime (`WebRendererSecurityTests.cs`).
+
+| Area | Controls |
+|---|---|
+| Content Security Policy | Sent as a header on every response: `default-src`, `connect-src` and `frame-src` are `'self'`; images, media and fonts also allow `data:` (images and media also `blob:`); `worker-src`, `object-src`, `form-action` and `manifest-src` are `'none'`. Inline script and `eval` are allowed for compatibility, so CSP is not an XSS defence here. The page cannot remove a header policy. `Referrer-Policy: no-referrer`. |
+| Network | Only the package origin is served. Other http(s) requests that reach the handler get 403, and CSP stops fetch, XHR, WebSocket (`ws:` and `wss:`), EventSource, beacons, images, scripts, styles, fonts, media, prefetch and form posts before they are sent. No browser arguments are set. **Network egress is not fully prevented:** a blocked navigation or `<link rel=preconnect>` can still open a TCP connection and resolve a host name through DNS (no request data is sent), and WebRTC is not blocked. |
+| Workers | Dedicated, shared and service workers are all blocked by `worker-src 'none'`, including `blob:` and `data:` workers. There is no `SharedWorker`/`ServiceWorker` request filter: the SDK says to add one on only one CoreWebView2 per profile, and no worker can start. |
+| Navigation and frames | Top-level and frame navigations outside the package origin are cancelled (`about:blank` and `about:srcdoc` frames are allowed). New windows are refused. External URI schemes are cancelled twice: by the navigation handlers and by `LaunchingExternalUriScheme`. Swipe navigation and the built-in error page are off. |
+| Downloads | Every download is cancelled. Browser accelerator keys (print, save, reload, DevTools) are off. |
+| Permissions and UI | Every permission request is denied. Screen capture (`getDisplayMedia`) is cancelled through `ScreenCaptureStarting`. Script dialogs are suppressed: `alert` returns at once, `confirm` returns false, `prompt` returns null. Autofill, password saving, zoom, pinch zoom, the status bar and context menus are off. |
+| Local files | No `file:` URL can be loaded or navigated to, and dropping files on the view is off (`AllowExternalDrop`). |
+| Host access | No host objects are added and host object access is off; web messages are off and nothing the page posts reaches the host. `window.chrome.webview` still exists in the page, and with web messages off its `postMessage` returns without error on Runtime 158, although the SDK says it throws. DevTools are off. |
+| Process isolation | The Chromium sandbox stays on; renderer processes run at Untrusted integrity (measured). |
+
+Residual risks of the web renderer are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md#web-renderer-security-residual-risks).
 
 Known residual risks of package validation: it runs at scan time only (TOCTOU — a link added afterwards is not seen until the next scan, so renderers must enforce containment again on every file request); hard links are not detected; WebView2 preview navigation still uses its own string-prefix check and is scheduled for hardening with the web renderer. Any network access should be explicit and configurable.

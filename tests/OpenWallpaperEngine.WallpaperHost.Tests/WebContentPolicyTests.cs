@@ -10,6 +10,26 @@ public sealed class WebContentPolicyTests
     private const int MaxDepth = 32;
 
     [Fact]
+    public void Csp_AllowsOnlyTheOwnOriginForNetworkAndForbidsWorkers()
+    {
+        var directives = WebContentPolicy.ContentSecurityPolicy.Split(';', StringSplitOptions.TrimEntries)
+            .ToDictionary(d => d.Split(' ')[0], d => d.Split(' ')[1..]);
+
+        Assert.Equal(["'none'"], directives["worker-src"]);
+        Assert.Equal(["'none'"], directives["object-src"]);
+        Assert.Equal(["'none'"], directives["form-action"]);
+        Assert.Equal(["'self'"], directives["default-src"]);
+        Assert.Equal(["'self'"], directives["connect-src"]);
+        Assert.Equal(["'self'"], directives["frame-src"]);
+        // Only the own origin, inline data and blobs: no scheme, host or wildcard source anywhere.
+        var allowed = new[] { "'self'", "'none'", "'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "data:", "blob:" };
+        Assert.All(directives.Values.SelectMany(v => v), source => Assert.Contains(source, allowed));
+        Assert.StartsWith("Content-Security-Policy: " + WebContentPolicy.ContentSecurityPolicy + "\n", WebContentPolicy.SecurityHeaders);
+        Assert.Contains("Referrer-Policy: no-referrer", WebContentPolicy.SecurityHeaders);
+        Assert.DoesNotContain('\r', WebContentPolicy.SecurityHeaders);
+    }
+
+    [Fact]
     public void HostName_IsStableCaseInsensitiveAndHidesId()
     {
         var a = WebContentPolicy.GetHostName("My-Wallpaper");

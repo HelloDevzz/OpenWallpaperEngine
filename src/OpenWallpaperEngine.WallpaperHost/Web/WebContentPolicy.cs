@@ -52,6 +52,21 @@ internal static class WebContentPolicy
     };
 
     /// <summary>
+    /// Content-Security-Policy sent with every response. It limits where the page can load from and send to
+    /// (only its own origin) and forbids every kind of worker. It is not an XSS defence: inline script and
+    /// eval stay allowed because wallpapers use them, so script injected into a package page runs.
+    /// </summary>
+    public const string ContentSecurityPolicy =
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; " +
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; " +
+        "font-src 'self' data:; connect-src 'self'; frame-src 'self'; child-src 'self'; worker-src 'none'; " +
+        "object-src 'none'; base-uri 'self'; form-action 'none'; manifest-src 'none'";
+
+    /// <summary>Headers appended to every response the host creates, error responses included.</summary>
+    public const string SecurityHeaders =
+        "Content-Security-Policy: " + ContentSecurityPolicy + "\nReferrer-Policy: no-referrer";
+
+    /// <summary>
     /// Host name of a package's origin: derived from a hash of the id (case-insensitive, like duplicate-id
     /// detection) so the untrusted id never appears in a URL, and each package gets its own origin.
     /// Uses the RFC 6761 reserved <c>.invalid</c> TLD, which never resolves to a real site.

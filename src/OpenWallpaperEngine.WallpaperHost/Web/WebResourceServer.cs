@@ -7,7 +7,8 @@ namespace OpenWallpaperEngine.WallpaperHost.Web;
 /// <summary>
 /// Serves one renderer's package through <c>WebResourceRequested</c>. Requests for the package origin are
 /// re-validated on every request with <see cref="WallpaperLibraryService.ResolveEntryPath"/>; every other
-/// http(s) request raised for the page is refused with 403 and never reaches the network.
+/// http(s) request raised for the page is refused with 403, so the request itself is never sent. Chromium may
+/// still preconnect to the host of a blocked navigation (docs/KNOWN-ISSUES.md).
 /// </summary>
 /// <remarks>
 /// The event handler runs on the UI thread and does no I/O; file checks and opens run on the thread pool
@@ -65,7 +66,8 @@ internal sealed class WebResourceServer
 
     public void Attach(CoreWebView2 core)
     {
-        // Document covers the page, its frames and dedicated workers. Worker sources are added per profile in M3.2.
+        // Document covers the page, its frames and dedicated workers. No SharedWorker/ServiceWorker filter: the
+        // SDK says to add those on only one CoreWebView2 per profile, and CSP worker-src 'none' stops every worker.
         core.AddWebResourceRequestedFilter(Filter, CoreWebView2WebResourceContext.All,
             CoreWebView2WebResourceRequestSourceKinds.Document);
         core.WebResourceRequested += OnWebResourceRequested;
@@ -349,7 +351,12 @@ internal sealed class WebResourceServer
     }
 
     private void RespondNow(CoreWebView2WebResourceRequestedEventArgs args, WebResponse response) =>
-        args.Response = _environment.CreateWebResourceResponse(null, response.Status, response.Reason, response.Headers);
+        args.Response = CreateResponse(_environment, response with { Content = null });
+
+    /// <summary>The only place responses are created, so every one of them carries the security headers.</summary>
+    private static CoreWebView2WebResourceResponse CreateResponse(CoreWebView2Environment environment, WebResponse response) =>
+        environment.CreateWebResourceResponse(response.Content, response.Status, response.Reason,
+            response.Headers + "\n" + WebContentPolicy.SecurityHeaders);
 
     private void Post(Action action) => _ui.Post(static state => ((Action)state!)(), action);
 
@@ -359,9 +366,7 @@ internal sealed class WebResourceServer
         CoreWebView2Deferral deferral,
         CoreWebView2Environment environment) : IDeferralSink
     {
-        public void SetResponse(WebResponse response) =>
-            args.Response = environment.CreateWebResourceResponse(
-                response.Content, response.Status, response.Reason, response.Headers);
+        public void SetResponse(WebResponse response) => args.Response = CreateResponse(environment, response);
 
         public void Complete() => deferral.Complete();
     }
