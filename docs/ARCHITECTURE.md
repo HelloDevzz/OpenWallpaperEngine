@@ -3,6 +3,10 @@
 ## Current projects
 
 - **OpenWallpaperEngine.Core** — wallpaper manifest model and library discovery/path validation. It has no WPF or Win32 dependency.
+  - `WallpaperLibraryService.Scan/ScanAsync` returns a `LibraryScanResult` with one `PackageLoadResult` per package folder (`PackageErrorCode` + content-free message). `Load` keeps returning only accepted manifests.
+  - Check order per package: links anywhere in the package tree (before any file is read) → manifest present → size ≤ 64 KiB → JSON object → required fields (`id`, `title`, `type`, `entry`) → supported type → entry path → duplicate id (first folder by name wins).
+  - Entry paths: rooted, drive-relative, UNC/device forms and characters invalid in file names (including `:`, `*`, `?`) are rejected; containment uses `Path.GetRelativePath`, not a string prefix; each segment to the entry is checked for links.
+  - Only symbolic links and junctions (entries with a `LinkTarget`) are rejected; other reparse points such as OneDrive placeholders are allowed.
 - **OpenWallpaperEngine.Platform.Windows** — Windows-only facilities; currently contains Win32 monitor enumeration.
 - **OpenWallpaperEngine.App** — WPF shell, library UI and WebView2 preview.
 - **OpenWallpaperEngine.Core.Tests** — unit tests for path validation and discovery.
@@ -29,4 +33,6 @@ The current application uses a normal preview window. Desktop attachment behind 
 
 ## Security
 
-Wallpaper bundles are untrusted active content. Validate manifest fields and canonicalized paths. Do not expose WebView2 host objects by default. Restrict top-level navigation and new windows. These controls are defense-in-depth, not a complete sandbox; document residual risks. Any network access should be explicit and configurable.
+Wallpaper bundles are untrusted active content. Validate manifest fields and canonicalized paths. Do not expose WebView2 host objects by default. Restrict top-level navigation and new windows. These controls are defense-in-depth, not a complete sandbox; document residual risks.
+
+Known residual risks of package validation: it runs at scan time only (TOCTOU — a link added afterwards is not seen until the next scan, so renderers must enforce containment again on every file request); hard links are not detected; WebView2 preview navigation still uses its own string-prefix check and is scheduled for hardening with the web renderer. Any network access should be explicit and configurable.

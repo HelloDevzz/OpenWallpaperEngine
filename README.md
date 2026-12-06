@@ -14,7 +14,8 @@ This project is **not affiliated with Wallpaper Engine**. It does not use its so
 - Wallpaper library in `Documents\OpenWallpaperEngine\Wallpapers`
 - JSON package manifests (`wallpaper.json`)
 - HTML/CSS/JavaScript wallpaper preview using WebView2
-- Path traversal checks for the manifest entry file
+- Package validation: required fields, supported type (`web`), 64 KiB manifest limit, duplicate ids, rooted/traversal/invalid entry paths, and rejection of any symbolic link or junction inside a package
+- Per-package diagnostics: each rejected package reports an error code and a fixed message (no paths or manifest content). The main window status bar is wired to show the number of rejected packages, with the reasons in a tooltip; this UI code compiles but has not yet been verified in a running app
 - Basic monitor enumeration through Win32 APIs
 - Claude Code project instructions in `CLAUDE.md`
 - GPL-3.0-only license
@@ -98,7 +99,7 @@ A recommended first request is included in `CLAUDE.md`. Ask Claude Code to inspe
 
 ## Important security note
 
-Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
+Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. Package loading rejects links and paths that leave the package folder, but this is a load-time check: a package folder changed after scanning is not re-checked, and hard links are not detected. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
 
 ## Contributing
 

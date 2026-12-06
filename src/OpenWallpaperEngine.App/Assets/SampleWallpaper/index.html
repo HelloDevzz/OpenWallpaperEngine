@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:radial-gradient(circle at 20% 20%,#243b67,#090b18 65%);color:#fff;font-family:Segoe UI,sans-serif}
+main{height:100%;display:grid;place-items:center;text-align:center}
+#clock{font-size:clamp(54px,12vw,150px);font-weight:200;letter-spacing:.06em;text-shadow:0 0 24px #59c8ff}
+small{letter-spacing:.35em;color:#9bb9df;text-transform:uppercase}
+</style></head><body><main><section><div id="clock">00:00:00</div><small>OpenWallpaperEngine • Sample</small></section></main>
+<script>function tick(){document.querySelector('#clock').textContent=new Date().toLocaleTimeString()}tick();setInterval(tick,250)</script>
+</body></html>

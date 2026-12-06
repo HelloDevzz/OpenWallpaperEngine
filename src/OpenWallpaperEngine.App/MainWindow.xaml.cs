@@ -11,6 +11,7 @@ namespace OpenWallpaperEngine;
 
 public partial class MainWindow : Window
 {
+    private const string SampleWallpaperResource = "OpenWallpaperEngine.SampleWallpaper.index.html";
     private readonly WallpaperLibraryService _libraryService = new();
     private readonly string _libraryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -21,7 +22,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Directory.CreateDirectory(_libraryPath);
         EnsureSampleWallpaper();
-        LoadLibrary();
+        Loaded += async (_, _) => await LoadLibraryAsync();
     }
 
     private void EnsureSampleWallpaper()
@@ -47,13 +48,17 @@ public partial class MainWindow : Window
 
         if (!File.Exists(htmlPath))
         {
-            File.WriteAllText(htmlPath, SampleWallpaperHtml);
+            using var source = typeof(MainWindow).Assembly.GetManifestResourceStream(SampleWallpaperResource)
+                ?? throw new InvalidOperationException($"Missing embedded resource {SampleWallpaperResource}.");
+            using var target = File.Create(htmlPath);
+            source.CopyTo(target);
         }
     }
 
-    private void LoadLibrary()
+    private async Task LoadLibraryAsync()
     {
-        WallpaperList.ItemsSource = _libraryService.Load(_libraryPath);
+        var scan = await _libraryService.ScanAsync(_libraryPath);
+        WallpaperList.ItemsSource = scan.Packages;
         if (WallpaperList.Items.Count > 0 && WallpaperList.SelectedItem is null)
             WallpaperList.SelectedIndex = 0;
 
@@ -66,6 +71,23 @@ public partial class MainWindow : Window
         {
             MonitorStatus.Text = $"Display detection unavailable: {ex.Message}";
         }
+
+        ShowScanDiagnostics(scan);
+    }
+
+    private void ShowScanDiagnostics(LibraryScanResult scan)
+    {
+        if (scan.LibraryError != PackageErrorCode.None)
+        {
+            MonitorStatus.Text += $" • {PackageLoadResult.Describe(scan.LibraryError)}";
+            MonitorStatus.ToolTip = null;
+            return;
+        }
+
+        MonitorStatus.Text += scan.Rejected.Count == 0 ? "" : $" • {scan.Rejected.Count} package(s) rejected (hover for details)";
+        MonitorStatus.ToolTip = scan.Rejected.Count == 0
+            ? null
+            : string.Join(Environment.NewLine, scan.Rejected.Select(r => $"{r.PackageName}: {r.ErrorCode} — {r.ErrorMessage}"));
     }
 
     private void WallpaperList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -75,7 +97,7 @@ public partial class MainWindow : Window
         SelectedDescription.Text = item.Description;
     }
 
-    private void Refresh_Click(object sender, RoutedEventArgs e) => LoadLibrary();
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadLibraryAsync();
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -96,15 +118,4 @@ public partial class MainWindow : Window
         var window = new WallpaperPreviewWindow(item);
         window.Show();
     }
-
-    private const string SampleWallpaperHtml = """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-html,body{height:100%;margin:0;overflow:hidden;background:radial-gradient(circle at 20% 20%,#243b67,#090b18 65%);color:#fff;font-family:Segoe UI,sans-serif}
-main{height:100%;display:grid;place-items:center;text-align:center}
-#clock{font-size:clamp(54px,12vw,150px);font-weight:200;letter-spacing:.06em;text-shadow:0 0 24px #59c8ff}
-small{letter-spacing:.35em;color:#9bb9df;text-transform:uppercase}
-</style></head><body><main><section><div id="clock">00:00:00</div><small>OpenWallpaperEngine • Sample</small></section></main>
-<script>function tick(){document.querySelector('#clock').textContent=new Date().toLocaleTimeString()}tick();setInterval(tick,250)</script>
-</body></html>""";
 }
