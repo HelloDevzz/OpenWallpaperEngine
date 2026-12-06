@@ -17,6 +17,7 @@ This project is **not affiliated with Wallpaper Engine**. It does not use its so
 - Package validation: required fields, supported type (`web`), 64 KiB manifest limit, duplicate ids, rooted/traversal/invalid entry paths, and rejection of any symbolic link or junction inside a package
 - Per-package diagnostics: each rejected package reports an error code and a fixed message (no paths or manifest content). The main window status bar is wired to show the number of rejected packages, with the reasons in a tooltip; this UI code compiles but has not yet been verified in a running app
 - Basic monitor enumeration through Win32 APIs
+- Renderer contracts in Core (`IWallpaperRenderer`, `IRendererFactory`, lifecycle base class) tested with a fake renderer; no concrete web or video renderer uses them yet
 - Claude Code project instructions in `CLAUDE.md`
 - GPL-3.0-only license
 
