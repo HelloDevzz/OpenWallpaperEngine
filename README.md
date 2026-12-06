@@ -1,0 +1,109 @@
+# OpenWallpaperEngine
+
+An independent, open-source live wallpaper application for Windows 10 and Windows 11. The goal is to build a capable desktop wallpaper platform with web, video, interactive, multi-monitor and plugin support.
+
+This project is **not affiliated with Wallpaper Engine**. It does not use its source code, proprietary assets, branding or private package formats.
+
+> **Windows 10 compatibility note:** Microsoft currently limits .NET 10 support on Windows 10 to listed LTSC/Enterprise releases. Windows 11 is the primary target. Other Windows 10 editions may not be officially supported by the .NET runtime.
+
+> **Development status: prototype / early scaffold.** The current build provides a WPF library shell, local wallpaper manifest scanning, a WebView2 preview for HTML wallpapers, and Windows monitor enumeration. It does **not** yet set wallpapers behind desktop icons, play video wallpapers, or provide production-grade isolation for third-party wallpaper content.
+
+## Features in this starter
+
+- Windows 10 / 11 WPF desktop shell (.NET 10)
+- Wallpaper library in `Documents\OpenWallpaperEngine\Wallpapers`
+- JSON package manifests (`wallpaper.json`)
+- HTML/CSS/JavaScript wallpaper preview using WebView2
+- Path traversal checks for the manifest entry file
+- Basic monitor enumeration through Win32 APIs
+- Claude Code project instructions in `CLAUDE.md`
+- GPL-3.0-only license
+
+## Planned feature set
+
+| Area | Planned capability | Status |
+|---|---|---|
+| Wallpaper formats | HTML/CSS/JS, MP4/WebM, GIF, images, 2D/3D scenes | Web preview prototype only |
+| Desktop hosting | Wallpaper behind desktop icons (WorkerW/Progman) | Not implemented |
+| Displays | Per-monitor wallpaper and mixed-DPI handling | Enumeration prototype only |
+| Playback | Pause on fullscreen apps, games, battery saver, lock screen | Not implemented |
+| Library | Import/export, playlists, tags, search and favorites | Basic scan only |
+| Customization | Per-wallpaper properties and settings | Not implemented |
+| Extensions | Renderer/plugin API | Planned |
+| Distribution | Installer, portable build and update channel | Not implemented |
+
+## Requirements
+
+- Windows 11, or a Windows 10 edition/version listed in the current .NET 10 support matrix (Windows 10 support is limited to LTSC and Enterprise editions)
+- .NET 10 SDK (LTS)
+- Microsoft Edge WebView2 Runtime (usually preinstalled on current Windows 10/11 systems)
+- Visual Studio with .NET 10 and WPF support is optional; the .NET CLI is sufficient
+
+## Build and run
+
+Open PowerShell in the repository folder:
+
+```powershell
+dotnet restore .\OpenWallpaperEngine.sln
+dotnet build .\OpenWallpaperEngine.sln -c Release
+dotnet run --project .\src\OpenWallpaperEngine.App\OpenWallpaperEngine.App.csproj
+```
+
+Run tests:
+
+```powershell
+dotnet test .\OpenWallpaperEngine.sln -c Release
+```
+
+## Add a web wallpaper
+
+Create a folder under:
+
+```text
+%USERPROFILE%\Documents\OpenWallpaperEngine\Wallpapers\my-wallpaper\
+```
+
+Create `wallpaper.json`:
+
+```json
+{
+  "id": "my-wallpaper",
+  "title": "My Wallpaper",
+  "type": "web",
+  "entry": "index.html",
+  "description": "A custom animated web wallpaper"
+}
+```
+
+Add `index.html` to the same folder. Return to the app and select **Refresh library**, then **Preview**.
+
+## Use with Claude Code
+
+Claude Code reads the repository-level `CLAUDE.md` file automatically. From PowerShell:
+
+```powershell
+cd path\to\OpenWallpaperEngine
+claude
+```
+
+A recommended first request is included in `CLAUDE.md`. Ask Claude Code to inspect the repository, propose a small implementation plan, then implement and test one milestone at a time.
+
+## Architecture
+
+- `src/OpenWallpaperEngine.Core`: wallpaper manifest and library discovery logic; no UI dependencies.
+- `src/OpenWallpaperEngine.Platform.Windows`: Windows-specific services such as monitor enumeration and, later, desktop hosting.
+- `src/OpenWallpaperEngine.App`: WPF desktop UI and WebView2 wallpaper preview.
+- `tests/OpenWallpaperEngine.Core.Tests`: unit tests for core validation logic.
+- `docs/ARCHITECTURE.md`: architecture decisions and desktop-hosting notes.
+
+## Important security note
+
+Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). New renderers should implement a documented abstraction in Core/WallpaperHost and keep OS-specific code in `Platform.Windows`.
+
+## License
+
+Licensed under the **GNU General Public License v3.0 only (GPL-3.0-only)**. See [LICENSE](LICENSE).
