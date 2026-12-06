@@ -109,6 +109,20 @@ public sealed class ShutdownCoordinatorTests
     }
 
     [Fact]
+    public async Task ForceExit_AfterReadyToExit_KeepsSafeState()
+    {
+        // The user answers Yes after normal shutdown already finished: the app must take the normal exit path.
+        var coordinator = new ShutdownCoordinator(NewProvider());
+        await coordinator.ShutdownAsync().WaitAsync(Timeout);
+
+        var forced = coordinator.ForceExit();
+
+        Assert.Equal(ShutdownState.ReadyToExit, forced.State);
+        Assert.True(forced.IsClean);
+        Assert.Equal(ShutdownState.ReadyToExit, coordinator.State);
+    }
+
+    [Fact]
     public async Task Unregistered_RendererIsNotDisposedByShutdown()
     {
         var coordinator = new ShutdownCoordinator(NewProvider());

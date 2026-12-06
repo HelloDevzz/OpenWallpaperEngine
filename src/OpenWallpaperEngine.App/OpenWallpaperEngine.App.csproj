@@ -13,8 +13,9 @@
     <EmbeddedResource Include="Assets\SampleWallpaper\index.html" LogicalName="OpenWallpaperEngine.SampleWallpaper.index.html" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <ProjectReference Include="..\OpenWallpaperEngine.Core\OpenWallpaperEngine.Core.csproj" />
     <ProjectReference Include="..\OpenWallpaperEngine.Platform.Windows\OpenWallpaperEngine.Platform.Windows.csproj" />
+    <!-- WebView2 is used only inside WallpaperHost; the App hosts windows and drives renderers. -->
+    <ProjectReference Include="..\OpenWallpaperEngine.WallpaperHost\OpenWallpaperEngine.WallpaperHost.csproj" />
   </ItemGroup>
 </Project>

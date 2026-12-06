@@ -2,7 +2,7 @@
 
 Issues and limits that are known and accepted for now. Each entry says where it applies and what would change it.
 
-The web renderer host (`OpenWallpaperEngine.WallpaperHost`) is not yet wired into the app (planned for M3.3). The issues below apply to that project and its tests.
+The web renderer host (`OpenWallpaperEngine.WallpaperHost`) is used by the app's preview windows since M3.3, so the web renderer issues below apply to the app.
 
 ## Web renderer: package file responses
 
@@ -147,3 +147,13 @@ Dedicated, shared and service workers are all blocked (decision D3). Wallpapers 
 - The browser itself still contacts Microsoft services, for example for SmartScreen and updates. This traffic does not come from the wallpaper, and SmartScreen stays on.
 - WebView2 environment variables and policies that a local user sets can change browser behavior. Changes made by a local user are outside the threat model.
 - `LaunchingExternalUriScheme` is a second layer. The navigation handlers cancel external schemes first, so the Runtime did not raise it in normal use. A test that let the navigation through showed that the second layer cancels the launch.
+
+## App integration
+
+- **Mixed DPI:** the app is System DPI aware. On a display whose scale differs from the primary display, Windows stretches the preview window, so the wallpaper can look blurry, and the window may be placed slightly off the chosen display.
+- **Shutdown can wait indefinitely:** closing the app waits until every renderer is disposed and no WebView2 work is pending. There is no automatic timeout. After 10 seconds the user can choose **Force exit (unsafe)**, which leaves WebView2 processes and unsaved web data behind.
+- **A frozen browser process freezes the app:** `CoreWebView2Controller.Close()` is synchronous. In a test that suspended the WebView2 browser process, `Close()` (and setting `IsVisible`) blocked the UI thread until the process resumed. Closing the app in that state blocks the UI thread, so the **Force exit (unsafe)** button cannot be clicked. A watchdog thread then asks the force-exit question itself, about 15 s after closing (tested: Yes exits with code 1, No keeps waiting). Closing only a preview in that state still freezes the app with no force-exit question, because the watchdog runs only during app shutdown. Windows then shows the window as "Not Responding" and can end it.
+- **Windows sign-out or shutdown:** WPF cannot await the safe shutdown when the session ends, so WebView2 cleanup is best effort then. This was not tested.
+- **Workers:** wallpapers that use web workers ran in the old preview but no longer work (decision D3).
+- **Old preview data:** the old preview stored WebView2 data in a folder next to the executable (`OpenWallpaperEngine.exe.WebView2`). It is no longer used and is not deleted.
+- **App UI is tested by hand only:** there are no automated tests for the WPF windows. The session host and shutdown order behind them are covered by `WallpaperSessionHostTests` and `WallpaperSessionHostIntegrationTests`.

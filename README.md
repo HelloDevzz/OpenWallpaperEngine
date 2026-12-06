@@ -6,18 +6,19 @@ This project is **not affiliated with Wallpaper Engine**. It does not use its so
 
 > **Windows 10 compatibility note:** Microsoft currently limits .NET 10 support on Windows 10 to listed LTSC/Enterprise releases. Windows 11 is the primary target. Other Windows 10 editions may not be officially supported by the .NET runtime.
 
-> **Development status: prototype / early scaffold.** The current build provides a WPF library shell, local wallpaper manifest scanning, a WebView2 preview for HTML wallpapers, and Windows monitor enumeration. It does **not** yet set wallpapers behind desktop icons, play video wallpapers, or provide production-grade isolation for third-party wallpaper content.
+> **Development status: prototype / early scaffold.** The current build provides a WPF library shell, local wallpaper manifest scanning, a preview window for HTML wallpapers on a chosen display (through the web renderer in `WallpaperHost`), and Windows monitor enumeration. It does **not** yet set wallpapers behind desktop icons, play video wallpapers, or provide production-grade isolation for third-party wallpaper content.
 
 ## Features in this starter
 
 - Windows 10 / 11 WPF desktop shell (.NET 10)
 - Wallpaper library in `Documents\OpenWallpaperEngine\Wallpapers`
 - JSON package manifests (`wallpaper.json`)
-- HTML/CSS/JavaScript wallpaper preview using WebView2
+- HTML/CSS/JavaScript wallpaper preview in a normal window on the selected display, using the WebView2 web renderer (each package on its own origin, with the security policy below); minimizing the window pauses the wallpaper
+- Safe exit: closing the app disposes every wallpaper and waits for WebView2; if that takes over 10 seconds, a **Force exit (unsafe)** button appears. If the app itself stops responding while it waits, a separate force-exit question appears instead. The app never force-exits without your confirmation
 - Package validation: required fields, supported type (`web`), 64 KiB manifest limit, duplicate ids, rooted/traversal/invalid entry paths, and rejection of any symbolic link or junction inside a package
 - Per-package diagnostics: each rejected package reports an error code and a fixed message (no paths or manifest content). The main window status bar is wired to show the number of rejected packages, with the reasons in a tooltip; this UI code compiles but has not yet been verified in a running app
 - Basic monitor enumeration through Win32 APIs
-- Renderer contracts in Core (`IWallpaperRenderer`, `IRendererFactory`, lifecycle base class) tested with a fake renderer; no concrete web or video renderer uses them yet
+- Renderer contracts in Core (`IWallpaperRenderer`, `IRendererFactory`, lifecycle base class); the web renderer is the only implementation, and no video renderer exists
 - GPL-3.0-only license
 
 ## Planned feature set
@@ -76,21 +77,21 @@ Create `wallpaper.json`:
 }
 ```
 
-Add `index.html` to the same folder. Return to the app and select **Refresh library**, then **Preview**.
+Add `index.html` to the same folder. Return to the app and select **Refresh library**, choose a display, then **Preview**. You can open several previews, on the same or different displays.
 
 ## Architecture
 
 - `src/OpenWallpaperEngine.Core`: wallpaper manifest and library discovery logic; no UI dependencies.
 - `src/OpenWallpaperEngine.Platform.Windows`: Windows-specific services such as monitor enumeration and, later, desktop hosting.
-- `src/OpenWallpaperEngine.App`: WPF desktop UI and WebView2 wallpaper preview.
-- `src/OpenWallpaperEngine.WallpaperHost`: web renderer foundation (WebView2, per-package origin, resource limits, Content-Security-Policy and security hardening). Not yet used by the App.
+- `src/OpenWallpaperEngine.App`: WPF desktop UI; preview windows that host web renderers. It does not use WebView2 directly.
+- `src/OpenWallpaperEngine.WallpaperHost`: web renderer (WebView2, per-package origin, resource limits, Content-Security-Policy and security hardening), session start/stop and ordered shutdown.
 - `tests/OpenWallpaperEngine.Core.Tests`: unit tests for core validation logic.
 - `tests/OpenWallpaperEngine.WallpaperHost.Tests`: unit and WebView2 integration tests for the web renderer.
 - `docs/ARCHITECTURE.md`: architecture decisions and desktop-hosting notes.
 
 ## Important security note
 
-Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. Package loading rejects links and paths that leave the package folder, but this is a load-time check: a package folder changed after scanning is not re-checked, and hard links are not detected. The current preview disables WebView2 host objects, context menus, developer tools and popup windows, and rejects top-level navigation outside the package. The web renderer in `WallpaperHost`, which the app does not use yet, adds a Content-Security-Policy, blocks workers, downloads, permissions, screen capture, external URI schemes and script dialogs, and keeps the Chromium sandbox on; network egress is not fully prevented: blocked navigations can still open TCP connections and trigger DNS lookups, and WebRTC is not blocked. These and other residual risks are listed in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
+Wallpaper packages can contain executable JavaScript or other active content. Treat downloaded wallpapers as untrusted. Package loading rejects links and paths that leave the package folder, but this is a load-time check: a package folder changed after scanning is not re-checked, and hard links are not detected. The preview uses the web renderer in `WallpaperHost`: each package is served on its own origin (never `file://`), with no host objects, no navigation or popups outside the package, a Content-Security-Policy, and blocked workers, downloads, permissions, screen capture, external URI schemes and script dialogs; the Chromium sandbox stays on. Wallpapers that need web workers do not work. Network egress is not fully prevented: blocked navigations can still open TCP connections and trigger DNS lookups, and WebRTC is not blocked. These and other residual risks are listed in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). This is **not a complete security sandbox** and does not make arbitrary third-party wallpaper packages safe. Do not use this prototype as a security boundary.
 
 ## Contributing
 

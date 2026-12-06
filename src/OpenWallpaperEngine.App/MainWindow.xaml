@@ -51,13 +51,21 @@
                                    TextWrapping="Wrap" Margin="20"/>
                     </Border>
                     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                        <TextBlock Text="Display" VerticalAlignment="Center" Foreground="#A1A1AA" Margin="0,0,8,0"/>
+                        <ComboBox x:Name="MonitorPicker" MinWidth="150" Margin="0,0,8,0" VerticalContentAlignment="Center"
+                                  DisplayMemberPath="DeviceName" AutomationProperties.Name="Display for preview"/>
                         <Button Content="Refresh library" Padding="14,8" Margin="0,0,8,0" Click="Refresh_Click"/>
                         <Button Content="Preview" Padding="18,8" Click="Preview_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
         </Grid>
-        <TextBlock Grid.Row="2" x:Name="MonitorStatus" Text="Starter build • Preview mode • Desktop integration is on the roadmap"
-                   Foreground="#71717A" Margin="0,14,0,0"/>
+        <DockPanel Grid.Row="2" Margin="0,14,0,0">
+            <Button x:Name="ForceExitButton" DockPanel.Dock="Right" Visibility="Collapsed" Padding="14,6"
+                    Content="Force exit (unsafe)" Click="ForceExit_Click"
+                    ToolTip="Exit now without waiting for wallpapers to close. Not a safe exit: browser processes and unsaved web data may be left behind."/>
+            <TextBlock x:Name="MonitorStatus" Text="Starter build • Preview mode • Desktop integration is on the roadmap"
+                       Foreground="#71717A" VerticalAlignment="Center"/>
+        </DockPanel>
     </Grid>
 </Window>

@@ -1,11 +1,14 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using OpenWallpaperEngine.Core.Library;
 using OpenWallpaperEngine.Core.Models;
 using OpenWallpaperEngine.Platform.Windows.Display;
+using OpenWallpaperEngine.WallpaperHost.Hosting;
 
 namespace OpenWallpaperEngine;
 
@@ -23,6 +26,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_libraryPath);
         EnsureSampleWallpaper();
         Loaded += async (_, _) => await LoadLibraryAsync();
+        App.Current.Coordinator.Warning += (_, _) => Dispatcher.InvokeAsync(ShowForceExit);
     }
 
     private void EnsureSampleWallpaper()
@@ -64,8 +68,10 @@ public partial class MainWindow : Window
 
         try
         {
-            var monitorCount = MonitorEnumerator.GetMonitors().Count;
-            MonitorStatus.Text = $"Detected displays: {monitorCount} • Preview mode";
+            var monitors = MonitorEnumerator.GetMonitors();
+            MonitorPicker.ItemsSource = monitors;
+            MonitorPicker.SelectedItem = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
+            MonitorStatus.Text = $"Detected displays: {monitors.Count} • Preview mode";
         }
         catch (Exception ex)
         {
@@ -115,7 +121,50 @@ public partial class MainWindow : Window
             return;
         }
 
-        var window = new WallpaperPreviewWindow(item);
+        if (MonitorPicker.SelectedItem is not MonitorDescriptor monitor)
+        {
+            MessageBox.Show("No display is available for the preview.", "Preview",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var window = new WallpaperPreviewWindow(item, monitor, 1 / VisualTreeHelper.GetDpi(this).DpiScaleX);
         window.Show();
+    }
+
+    /// <summary>Disposes every renderer and waits for WebView2 before the app exits. Never times out on its own.</summary>
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (App.Current.IsExiting)
+            return;
+        e.Cancel = true;
+        if (App.Current.Coordinator.State != ShutdownState.Running)
+            return; // Shutdown already running.
+        IsEnabled = false;
+        MonitorStatus.Text = "Closing wallpapers…";
+        ShutdownWatchdog.Start(App.Current, Dispatcher);
+        var report = await App.Current.Coordinator.ShutdownAsync();
+        if (report.State == ShutdownState.ForcedExit)
+            return; // The user already chose to exit.
+        App.Current.IsExiting = true;
+        Application.Current.Shutdown();
+    }
+
+    private void ShowForceExit()
+    {
+        if (App.Current.IsExiting)
+            return;
+        MonitorStatus.Text = "Wallpapers are taking longer than expected to close. Still waiting…";
+        IsEnabled = true; // Only the force-exit button is useful now; closing again is ignored while waiting.
+        ForceExitButton.Visibility = Visibility.Visible;
+    }
+
+    private void ForceExit_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Current.ConfirmForceExit(() => MessageBox.Show(this,
+                $"Exit without waiting for wallpapers to close? {App.ForceExitWarning}",
+                App.ForceExitTitle, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)))
+            Application.Current.Shutdown(1);
     }
 }

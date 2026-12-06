@@ -1,10 +1,8 @@
 <Window x:Class="OpenWallpaperEngine.WallpaperPreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="Wallpaper Preview" Width="1100" Height="680"
-        WindowStartupLocation="CenterOwner" Background="#090B18">
-    <Grid>
-        <wv2:WebView2 x:Name="Browser"/>
-    </Grid>
+        WindowStartupLocation="Manual" Background="#090B18">
+    <!-- The web renderer places its WebView2 controller over this window's client area. -->
+    <Grid/>
 </Window>
