@@ -7,3 +7,5 @@ obj/
 *.log
 TestResults/
 artifacts/
+CLAUDE.md
+CONTRIBUTING.md

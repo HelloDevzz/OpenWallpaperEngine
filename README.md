@@ -18,7 +18,6 @@ This project is **not affiliated with Wallpaper Engine**. It does not use its so
 - Per-package diagnostics: each rejected package reports an error code and a fixed message (no paths or manifest content). The main window status bar is wired to show the number of rejected packages, with the reasons in a tooltip; this UI code compiles but has not yet been verified in a running app
 - Basic monitor enumeration through Win32 APIs
 - Renderer contracts in Core (`IWallpaperRenderer`, `IRendererFactory`, lifecycle base class) tested with a fake renderer; no concrete web or video renderer uses them yet
-- Claude Code project instructions in `CLAUDE.md`
 - GPL-3.0-only license
 
 ## Planned feature set
@@ -79,17 +78,6 @@ Create `wallpaper.json`:
 
 Add `index.html` to the same folder. Return to the app and select **Refresh library**, then **Preview**.
 
-## Use with Claude Code
-
-Claude Code reads the repository-level `CLAUDE.md` file automatically. From PowerShell:
-
-```powershell
-cd path\to\OpenWallpaperEngine
-claude
-```
-
-A recommended first request is included in `CLAUDE.md`. Ask Claude Code to inspect the repository, propose a small implementation plan, then implement and test one milestone at a time.
-
 ## Architecture
 
 - `src/OpenWallpaperEngine.Core`: wallpaper manifest and library discovery logic; no UI dependencies.
@@ -106,7 +94,7 @@ Wallpaper packages can contain executable JavaScript or other active content. Tr
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). New renderers should implement a documented abstraction in Core/WallpaperHost and keep OS-specific code in `Platform.Windows`.
+New renderers should implement a documented abstraction in Core/WallpaperHost and keep OS-specific code in `Platform.Windows`.
 
 ## License
 
