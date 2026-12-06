@@ -117,6 +117,40 @@ public abstract class WallpaperRendererBase : IWallpaperRenderer
         }
     }
 
+    /// <summary>
+    /// Reports a failure detected outside a lifecycle call, such as a crashed render process. Waits for any
+    /// running call to finish, then moves Ready, Running or Paused to <see cref="RendererState.Failed"/>.
+    /// Does nothing in other states or once disposal has started, and never throws.
+    /// </summary>
+    /// <remarks>
+    /// Do not await this from inside a hook: the hook holds the lifecycle gate this method waits for. A
+    /// renderer that must abort a running hook should signal the hook directly and call this without waiting.
+    /// </remarks>
+    protected async Task ReportFailureAsync(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        try
+        {
+            if (IsDisposeStarted)
+                return;
+            await _gate.WaitAsync(_disposeCts.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return; // Disposal started; the renderer goes to Disposed instead.
+        }
+
+        try
+        {
+            if (!IsDisposeStarted && State is RendererState.Ready or RendererState.Running or RendererState.Paused)
+                SetState(RendererState.Failed, error);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Allocates resources. A throw or cancellation moves the renderer to Failed.</summary>
     protected abstract Task OnInitializeAsync(CancellationToken cancellationToken);
 

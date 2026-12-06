@@ -389,6 +389,139 @@ public sealed class RendererLifecycleTests
         Assert.Equal(RendererState.Ready, renderer.State);
     }
 
+    // ---- Failures reported outside a lifecycle call ----
+
+    [Theory]
+    [InlineData(RendererState.Ready)]
+    [InlineData(RendererState.Running)]
+    [InlineData(RendererState.Paused)]
+    public async Task ReportFailure_MovesActiveRendererToFailed(RendererState state)
+    {
+        var renderer = await InStateAsync(state);
+        var error = new InvalidDataException("render process exited");
+
+        await renderer.ReportFailure(error).WaitAsync(Timeout);
+
+        Assert.Equal(RendererState.Failed, renderer.State);
+        Assert.Same(error, renderer.LastError);
+        Assert.Equal((state, RendererState.Failed), (renderer.Transitions[^1].Previous, renderer.Transitions[^1].Current));
+        Assert.Same(error, renderer.Transitions[^1].Error);
+        await renderer.DisposeAsync();
+        Assert.Equal(RendererState.Disposed, renderer.State);
+    }
+
+    [Theory]
+    [InlineData(RendererState.Created)]
+    [InlineData(RendererState.Failed)]
+    public async Task ReportFailure_IgnoredWhenNotActive(RendererState state)
+    {
+        var renderer = await InStateAsync(state);
+        var before = renderer.LastError;
+        var transitions = renderer.Transitions.Count;
+
+        await renderer.ReportFailure(new InvalidDataException("late")).WaitAsync(Timeout);
+
+        Assert.Equal(state, renderer.State);
+        Assert.Same(before, renderer.LastError);
+        Assert.Equal(transitions, renderer.Transitions.Count);
+    }
+
+    [Fact]
+    public async Task ReportFailure_AfterDisposeDoesNothingAndDoesNotThrow()
+    {
+        var renderer = await StartedAsync();
+        await renderer.DisposeAsync();
+
+        await renderer.ReportFailure(new InvalidDataException("late")).WaitAsync(Timeout);
+
+        Assert.Equal(RendererState.Disposed, renderer.State);
+        Assert.Null(renderer.LastError);
+    }
+
+    [Fact]
+    public async Task ReportFailure_WaitsForRunningCallThenFails()
+    {
+        var renderer = await StartedAsync();
+        var release = new TaskCompletionSource();
+        var paused = new TaskCompletionSource();
+        renderer.Behavior = async (name, _) =>
+        {
+            if (name != "Pause") return;
+            paused.TrySetResult();
+            await release.Task;
+        };
+        var pause = renderer.PauseAsync();
+        await paused.Task.WaitAsync(Timeout);
+
+        var report = renderer.ReportFailure(new InvalidDataException("crash"));
+        await Task.Delay(50);
+        Assert.False(report.IsCompleted);
+        Assert.Equal(RendererState.Running, renderer.State);
+
+        release.SetResult();
+        await pause.WaitAsync(Timeout);
+        await report.WaitAsync(Timeout);
+        Assert.Equal([RendererState.Paused, RendererState.Failed], renderer.StatesSeen[^2..]);
+        await renderer.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ReportFailure_WhileHookFails_KeepsHookErrorAndFailsOnce()
+    {
+        var renderer = new FakeRenderer();
+        await renderer.InitializeAsync();
+        var hookError = new InvalidDataException("load failed");
+        var loading = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        renderer.Behavior = async (_, _) =>
+        {
+            loading.TrySetResult();
+            await release.Task;
+            throw hookError;
+        };
+        var load = renderer.LoadAsync();
+        await loading.Task.WaitAsync(Timeout);
+
+        var report = renderer.ReportFailure(new InvalidDataException("crash"));
+        release.SetResult();
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => load.WaitAsync(Timeout));
+        await report.WaitAsync(Timeout);
+        Assert.Same(hookError, renderer.LastError);
+        Assert.Single(renderer.StatesSeen, RendererState.Failed);
+        await renderer.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task ReportFailure_PendingDuringDispose_EndsDisposedWithoutThrowing()
+    {
+        var renderer = await StartedAsync();
+        var paused = new TaskCompletionSource();
+        renderer.Behavior = async (name, token) =>
+        {
+            if (name != "Pause") return;
+            paused.TrySetResult();
+            await Task.Delay(Timeout, token);
+        };
+        var pause = renderer.PauseAsync();
+        await paused.Task.WaitAsync(Timeout);
+        var report = renderer.ReportFailure(new InvalidDataException("crash"));
+
+        await renderer.DisposeAsync();
+
+        await report.WaitAsync(Timeout);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pause.WaitAsync(Timeout));
+        Assert.Equal(RendererState.Disposed, renderer.State);
+        Assert.DoesNotContain(RendererState.Failed, renderer.StatesSeen);
+    }
+
+    [Fact]
+    public async Task ReportFailure_RejectsNull()
+    {
+        var renderer = new FakeRenderer();
+        await Assert.ThrowsAsync<ArgumentNullException>(() => renderer.ReportFailure(null!));
+    }
+
     // ---- Helpers ----
 
     private static async Task<FakeRenderer> StartedAsync()

@@ -35,6 +35,9 @@ internal sealed class FakeRenderer : WallpaperRendererBase
         new WallpaperManifest { Id = "fake", Title = "Fake", Type = type, Entry = "index.html", EntryPath = @"C:\fake\index.html" },
         new MonitorInfo("DISPLAY1", 0, 0, 1920, 1080, 1.0, IsPrimary: true));
 
+    /// <summary>Exposes the protected failure report to tests.</summary>
+    public Task ReportFailure(Exception error) => ReportFailureAsync(error);
+
     protected override Task OnInitializeAsync(CancellationToken cancellationToken) => Run("Initialize", cancellationToken);
 
     protected override Task OnLoadAsync(CancellationToken cancellationToken) => Run("Load", cancellationToken);

@@ -95,7 +95,9 @@ A recommended first request is included in `CLAUDE.md`. Ask Claude Code to inspe
 - `src/OpenWallpaperEngine.Core`: wallpaper manifest and library discovery logic; no UI dependencies.
 - `src/OpenWallpaperEngine.Platform.Windows`: Windows-specific services such as monitor enumeration and, later, desktop hosting.
 - `src/OpenWallpaperEngine.App`: WPF desktop UI and WebView2 wallpaper preview.
+- `src/OpenWallpaperEngine.WallpaperHost`: web renderer foundation (WebView2, per-package origin, resource limits). Not yet used by the App.
 - `tests/OpenWallpaperEngine.Core.Tests`: unit tests for core validation logic.
+- `tests/OpenWallpaperEngine.WallpaperHost.Tests`: unit and WebView2 integration tests for the web renderer.
 - `docs/ARCHITECTURE.md`: architecture decisions and desktop-hosting notes.
 
 ## Important security note
