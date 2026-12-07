@@ -76,6 +76,17 @@ The current application uses a normal preview window. Desktop attachment behind 
 - fall back to preview mode if desktop hosting cannot be initialized;
 - be tested on Windows 10 and Windows 11.
 
+### Design decisions from the M4.0–M4.0.2 spikes
+
+The spikes ran on Windows 11 with one monitor only; results and limitations are in [M4-DESKTOP-HOST-SPIKES.md](M4-DESKTOP-HOST-SPIKES.md). None of the following is implemented yet; the type names are planned names for M4.1.
+
+- **Ownership.** `DesktopHostWindow` owns the host HWND. The renderer borrows it, never destroys it, and is disposed before the host HWND is destroyed (the same rule the preview window follows today).
+- **Discovery.** `WorkerWDiscovery` finds `Progman` and WorkerW again after every Explorer restart and never reuses an old HWND. A new WorkerW appears only after `0x052C` is sent again.
+- **Explorer restart detection.** `ShellLifecycleMonitor` watches the shell HWND and the Explorer process ID as the main mechanism. `TaskbarCreated` is an extra notification only (not confirmed in the spike). Do not rely only on `WM_DESTROY`: in the spike the host survived Explorer's termination with parent 0, so the host must detect this and destroy itself.
+- **Input.** Render-only is the default: input did not reach WebView2 in WorkerW.
+- **Virtual desktops.** `Progman`, WorkerW and the host kept the same HWNDs on both virtual desktops, so no re-attach is needed when the desktop changes. Do not use `GetWindowDesktopId` on a child HWND to make lifecycle decisions.
+- **Testing.** M4.1 should include a soak test of at least 50 cycles.
+
 ## Security
 
 Wallpaper bundles are untrusted active content. Validate manifest fields and canonicalized paths. Do not expose WebView2 host objects by default. Restrict top-level navigation and new windows. These controls are defense-in-depth, not a complete sandbox; document residual risks.

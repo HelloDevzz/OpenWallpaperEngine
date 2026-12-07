@@ -26,13 +26,27 @@ This project is **not affiliated with Wallpaper Engine**. It does not use its so
 | Area | Planned capability | Status |
 |---|---|---|
 | Wallpaper formats | HTML/CSS/JS, MP4/WebM, GIF, images, 2D/3D scenes | Web preview prototype only |
-| Desktop hosting | Wallpaper behind desktop icons (WorkerW/Progman) | Not implemented |
+| Desktop hosting | Wallpaper behind desktop icons (WorkerW/Progman) | Not implemented; research spikes done (see below) |
 | Displays | Per-monitor wallpaper and mixed-DPI handling | Enumeration prototype only |
 | Playback | Pause on fullscreen apps, games, battery saver, lock screen | Not implemented |
 | Library | Import/export, playlists, tags, search and favorites | Basic scan only |
 | Customization | Per-wallpaper properties and settings | Not implemented |
 | Extensions | Renderer/plugin API | Planned |
 | Distribution | Installer, portable build and update channel | Not implemented |
+
+## Milestone status
+
+| Milestone | Status |
+|---|---|
+| M0–M3.3: scaffold, package validation, renderer contracts, web renderer, security hardening, app preview integration | Complete |
+| M4: Desktop Host | In progress |
+| ├ M4.0 WorkerW behavior spike | Spike completed |
+| ├ M4.0.1 WebView2 compatibility spike | Spike completed |
+| ├ M4.0.2 Lifecycle and virtual desktop spike | Spike completed; Explorer restart test Partial |
+| └ M4.1 Desktop host implementation | Not started |
+| M5: DPI and PerMonitorV2 | Planned |
+
+The spikes ran on Windows 11 only, with one monitor at 96 DPI. Windows 10, multiple monitors and mixed DPI have not been tested. Results, limitations and the design decisions for M4.1 are in [docs/M4-DESKTOP-HOST-SPIKES.md](docs/M4-DESKTOP-HOST-SPIKES.md).
 
 ## Requirements
 
@@ -88,6 +102,7 @@ Add `index.html` to the same folder. Return to the app and select **Refresh libr
 - `tests/OpenWallpaperEngine.Core.Tests`: unit tests for core validation logic.
 - `tests/OpenWallpaperEngine.WallpaperHost.Tests`: unit and WebView2 integration tests for the web renderer.
 - `docs/ARCHITECTURE.md`: architecture decisions and desktop-hosting notes.
+- `docs/M4-DESKTOP-HOST-SPIKES.md`: results of the M4.0–M4.0.2 desktop-host research spikes.
 
 ## Important security note
 
